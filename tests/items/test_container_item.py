@@ -95,6 +95,17 @@ def test_locked_content(view):
     assert container.pos() == position
 
 
+def test_position_of_a_locked_container(view):
+
+    container = addContainer(view, [addDrawing(view, 100, 80)])
+    container.setLocked(True)
+    # when a project is opened
+    copy = view.createDrawingItem("container", 60, 40, 0, locked=True, svg=container.toSvg(), drawing_id=container.drawing_id())
+    assert copy.locked() and copy.scenePos() == QtCore.QPointF(60, 40)
+    copy.setPos(100, 100)
+    assert copy.scenePos() == QtCore.QPointF(60, 40)
+
+
 def test_rotation_is_ignored(view):
 
     container = addContainer(view, [addDrawing(view)])

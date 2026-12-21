@@ -582,7 +582,8 @@ class ContainerItem(QtWidgets.QGraphicsRectItem, DrawingItem):
         """
 
         if change == self.GraphicsItemChange.ItemPositionChange:
-            if self._allow_snap_to_grid:
+            # there is no scene yet when the initial position is set
+            if self._allow_snap_to_grid and self.scene():
                 if self.locked() or any(item.locked() for item in self.descendants()):
                     return self.pos()
                 value = self._graphics_view.containers().snapToCenter(self, value)
