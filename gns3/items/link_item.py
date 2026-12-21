@@ -478,6 +478,22 @@ class LinkItem(QtWidgets.QGraphicsPathItem):
             self.source = QtCore.QPointF(self.source + offset)
             self.destination = QtCore.QPointF(self.destination + offset)
 
+    def boundingRect(self):
+        """
+        Returns the area of the line and of the status points.
+
+        By default Qt uses shape(), which depends on the position of the nodes
+        inside a container. They move before the link is adjusted, and Qt needs
+        the previous area to find the link on the scene: it kept a reference to
+        the deleted link and crashed.
+
+        :returns: QRectF instance
+        """
+
+        margin = max(self.pen().widthF(), self._point_size) / 2
+        path = QtWidgets.QGraphicsPathItem.path(self)  # SerialLinkItem has a path attribute
+        return path.controlPointRect().adjusted(-margin, -margin, margin, margin)
+
     def _coveredArea(self):
         """
         Returns the area of the source and destination nodes that are inside a

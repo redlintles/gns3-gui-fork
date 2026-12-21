@@ -25,6 +25,7 @@ from gns3.items.container_item import ContainerItem
 from gns3.items.ethernet_link_item import EthernetLinkItem
 from gns3.items.label_item import LabelItem
 from gns3.items.node_item import NodeItem
+from gns3.items.serial_link_item import SerialLinkItem
 from gns3.items.utils import sceneZValue
 from gns3.main_window import MainWindow
 from gns3.node import Node
@@ -540,6 +541,25 @@ def test_add_a_link(view, link_type, editing, ends):
         QTest.mouseClick(view.viewport(), LEFT, pos=center(view, destination))
     assert add_link.call_count == 1
     assert add_link.call_args.args[0] is source.node() and add_link.call_args.args[2] is destination.node()
+
+
+@pytest.mark.parametrize("link_class", [EthernetLinkItem, SerialLinkItem])
+def test_area_of_a_link_on_the_scene(view, link_class):
+
+    # Qt crashed when a link was deleted: it was not found on the scene with
+    # its previous area, which must not change until the link is adjusted
+    node = addNode(view, 700, 600)
+    addContainer(view, [node])
+    link = link_class(node, linkPort(), node.sceneBoundingRect().center(), None, adding_flag=True)
+    view.scene().addItem(link)
+    before = link.boundingRect()
+    assert before.contains(node.sceneBoundingRect().center())
+    link.destination = QtCore.QPointF(400, 800)
+    assert link.boundingRect() == before
+    node.setPos(node.pos() + QtCore.QPointF(20, 20))
+    assert link.boundingRect() == before
+    link.setMousePoint(QtCore.QPointF(400, 800))
+    assert link.boundingRect().contains(QtCore.QPointF(400, 800))
 
 
 def test_right_click_cancels_the_link_being_added(view):
