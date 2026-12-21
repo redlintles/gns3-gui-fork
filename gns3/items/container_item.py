@@ -392,10 +392,12 @@ class ContainerItem(QtWidgets.QGraphicsRectItem, DrawingItem):
 
         super().setRotation(0)
 
-    def fitMembers(self):
+    def fitMembers(self, limit=None):
         """
         Moves what is outside of the shape inside of it. The container grows if
         there is not enough space.
+
+        :param limit: function that returns the allowed (width, height) for a requested one
         """
 
         bounds = {item: item.mapRectToParent(item.boundingRect() | item.childrenBoundingRect()).adjusted(-2, -2, 2, 2)
@@ -413,7 +415,8 @@ class ContainerItem(QtWidgets.QGraphicsRectItem, DrawingItem):
             # with some space for the rounding of the size
             scale = max(scale, needed * 1.05)
         if scale > 1:
-            self.setDimensions(width * scale, height * scale)
+            width, height = width * scale, height * scale
+            self.setDimensions(*(limit(width, height) if limit else (width, height)))
 
         path = self.shape()
         frame = self.rect()

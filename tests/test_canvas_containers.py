@@ -353,6 +353,61 @@ def test_resize_shows_all_the_content(view, shape, keep_aspect_ratio, edge):
     assert container.mapRectToScene(container.rect()) == before
 
 
+@pytest.mark.parametrize("shape", ContainerItem.SHAPES)
+@pytest.mark.parametrize("keep_aspect_ratio", [False, True])
+@pytest.mark.parametrize("edge", ["l", "r", "t", "b", "tl", "tr", "bl", "br"])
+def test_resize_inside_another_container(view, shape, keep_aspect_ratio, edge):
+
+    inner = addContainer(view, [addNode(view, 0, 0)], "Inner")
+    outer = addContainer(view, [inner, addNode(view, -250, -200), addNode(view, 250, 200)], "Outer")
+    outer.setStyle(dict(outer.style(), shape=shape))
+    outer.fitMembers()
+    containers = view.containers()
+    frame = outer.mapRectToScene(outer.rect())
+    before = inner.mapRectToScene(inner.rect())
+    start = QtCore.QPointF(before.left() if "l" in edge else before.right(), before.top() if "t" in edge else before.bottom())
+    direction = QtCore.QPointF(-1000 if "l" in edge else 1000, -1000 if "t" in edge else 1000)
+    containers._resize = (inner, edge, start, before)
+    containers.updateResize(view.mapFromScene(start + direction), keep_aspect_ratio)
+    after = inner.mapRectToScene(inner.rect())
+    assert after.contains(before) and after != before
+    assert frame.contains(after)
+    assert shape == "rectangle" or outer.shape().contains(inner.mapRectToParent(inner.rect()))
+    if shape == "rectangle" and not keep_aspect_ratio:
+        # all the available space can be used
+        for side, value, limit in (("l", after.left(), frame.left()), ("r", after.right(), frame.right()),
+                                   ("t", after.top(), frame.top()), ("b", after.bottom(), frame.bottom())):
+            assert side not in edge or value == limit
+
+
+@pytest.mark.parametrize("shape", ContainerItem.SHAPES)
+def test_dialog_inside_another_container(view, shape):
+
+    inner = addContainer(view, [addNode(view, 0, 0)], "Inner")
+    outer = addContainer(view, [inner, addNode(view, 100, 80)], "Outer")
+
+    def edit(dialog):
+        dialog.uiWidthSpinBox.setValue(5000)
+        dialog.uiHeightSpinBox.setValue(5000)
+        assert (dialog.uiWidthSpinBox.value(), dialog.uiHeightSpinBox.value()) == (inner.rect().width(), inner.rect().height())
+        dialog.uiShapeComboBox.setCurrentIndex(dialog.uiShapeComboBox.findData(shape))
+        return True
+
+    with patch.object(ContainerDialog, "exec", edit):
+        view.containers().edit(inner)
+    assert outer.rect().contains(inner.mapRectToParent(inner.rect()))
+    assert inner.mapRectToParent(inner.rect()).bottomRight() == outer.rect().bottomRight()
+
+
+def test_new_container_inside_another_container(view):
+
+    node = addNode(view, 0, 0)
+    outer = addContainer(view, [node], "Outer")
+    inner = addContainer(view, [node], "Inner")
+    assert inner.parentItem() is outer and node.parentItem() is inner
+    assert outer.rect().contains(inner.mapRectToParent(inner.rect()))
+
+
 def test_name_of_a_node_is_visible(view):
 
     node = addNode(view, 0, 0)

@@ -471,12 +471,17 @@ class CanvasContainers:
             bounds |= item.mapRectToScene(visibleRect(item))
         margin = QtCore.QPointF(max(2, bounds.width() * 0.15), max(2, bounds.height() * 0.15))
         bounds = QtCore.QRectF(bounds.topLeft() - margin - QtCore.QPointF(0, ContainerItem.TITLE_HEIGHT), bounds.bottomRight() + margin)
-        container = ContainerItem(name=name, project=self._view.topology().project(),
-                                  width=max(20, math.ceil(bounds.width()) + 1), height=max(20, math.ceil(bounds.height()) + 1))
+        rect = QtCore.QRectF(math.floor(bounds.x()), math.floor(bounds.y()),
+                             max(20, math.ceil(bounds.width()) + 1), max(20, math.ceil(bounds.height()) + 1))
+        parent = items[0].parentItem()
+        if parent:
+            # not larger than the container it is in
+            rect = rect.intersected(parent.mapRectToScene(parent.rect())) or rect
+        container = ContainerItem(name=name, project=self._view.topology().project(), width=rect.width(), height=rect.height())
         self._view.scene().addItem(container)
         self._view.topology().addDrawing(container)
-        setContainer(container, items[0].parentItem())
-        setPosWithoutSnapping(container, QtCore.QPointF(math.floor(bounds.x()), math.floor(bounds.y())))
+        setContainer(container, parent)
+        setPosWithoutSnapping(container, rect.topLeft())
         for item in items:
             item.setSelected(False)
             setContainer(item, container)
@@ -503,6 +508,10 @@ class CanvasContainers:
 
         original = (container.name(), container.rect().width(), container.rect().height(), container.style())
         positions = {item: item.scenePos() for item in container.members()}
+        rect = container.mapRectToScene(container.rect())
+
+        def limit(width, height):
+            return self._limitToParent(container, "br", rect, width, height)
 
         def preview(name, width, height, style):
             # the scene is cleared if the project is closed while the dialog is open
@@ -510,17 +519,18 @@ class CanvasContainers:
                 return
             container.setName(name)
             container.setStyle(style)
-            container.setDimensions(width, height)
+            container.setDimensions(*limit(width, height))
             for item, position in positions.items():
                 if not sip.isdeleted(item) and item.parentItem() is container:
                     setPosWithoutSnapping(item, position)
             smaller = width < original[1] or height < original[2]
             if style["shape"] != original[3]["shape"] or (smaller and style["shape"] != "rectangle"):
-                container.fitMembers()
+                container.fitMembers(limit)
 
         dialog = ContainerDialog(self._view, *original)
         content = container.contentRect()
         dialog.setMinimumDimensions(min(original[1], content.right()), min(original[2], content.bottom()))
+        dialog.setMaximumDimensions(limit(container.MAX_SIZE, original[2])[0], limit(original[1], container.MAX_SIZE)[1])
         dialog.changed.connect(preview)
         dialog.show()
         accepted = bool(dialog.exec())
@@ -912,8 +922,8 @@ class CanvasContainers:
 
     def updateResize(self, position, keep_aspect_ratio=False):
         """
-        Resizes the container up to the mouse, or to the smallest size that
-        shows all its content.
+        Resizes the container up to the mouse, to the smallest size that shows
+        all its content or to the edge of the container it is in.
 
         :param position: position in the view
         :param keep_aspect_ratio: boolean
@@ -933,6 +943,7 @@ class CanvasContainers:
                 scale = width / rect.width()
             width, height = rect.width() * scale, rect.height() * scale
         width, height = self._limitSize(container, edge, rect, width, height, keep_aspect_ratio)
+        width, height = self._limitToParent(container, edge, rect, width, height, keep_aspect_ratio)
         width = max(container.MIN_SIZE, min(container.MAX_SIZE, round(width)))
         height = max(container.MIN_SIZE, min(container.MAX_SIZE, round(height)))
         self._setGeometry(container, self._resizedRect(edge, rect, width, height))
@@ -998,22 +1009,75 @@ class CanvasContainers:
                     if shape.contains(QtCore.QPointF((point.x() - resized.left()) * frame.width() / resized.width(),
                                                      (point.y() - resized.top()) * frame.height() / resized.height()))}
 
-        # Making a container larger is always possible
         size = (max(width, rect.width()), max(height, rect.height()))
         expected = inside(size)
-        for target in ([(width, height)] if keep_aspect_ratio else [(width, size[1]), (None, height)]):
-            target = (size[0] if target[0] is None else target[0], target[1])
-            if inside(target) >= expected:
-                size = target
-                continue
+        return self._closestSize(size, (width, height), keep_aspect_ratio, lambda size: inside(size) >= expected)
+
+    def _limitToParent(self, container, edge, rect, width, height, keep_aspect_ratio=False):
+        """
+        Limits the size of a container so it does not go past the frame of the
+        container it is in.
+
+        :param container: ContainerItem instance
+        :param edge: edge or corner being dragged
+        :param rect: QRectF of the container on the scene, before the resize
+        :param width: requested width
+        :param height: requested height
+        :param keep_aspect_ratio: boolean
+        :returns: (width, height)
+        """
+
+        parent = container.parentItem()
+        if parent is None:
+            return width, height
+        frame = parent.mapRectToScene(parent.rect())
+        maximum_width = max(rect.width(), math.floor(rect.right() - frame.left() if "l" in edge else frame.right() - rect.left()))
+        maximum_height = max(rect.height(), math.floor(rect.bottom() - frame.top() if "t" in edge else frame.bottom() - rect.top()))
+        if not keep_aspect_ratio:
+            width, height = min(width, maximum_width), min(height, maximum_height)
+        elif width > maximum_width or height > maximum_height:
+            scale = min(maximum_width / rect.width(), maximum_height / rect.height())
+            width, height = math.floor(rect.width() * scale), math.floor(rect.height() * scale)
+        if parent.style()["shape"] == "rectangle":
+            return width, height
+
+        # The corners inside of the other shapes must stay there
+        shape = parent.mapToScene(parent.shape())
+
+        def inside(size):
+            resized = self._resizedRect(edge, rect, round(size[0]), round(size[1]))
+            corners = (resized.topLeft(), resized.topRight(), resized.bottomLeft(), resized.bottomRight())
+            return {index for index, corner in enumerate(corners) if shape.contains(corner)}
+
+        size = (min(width, rect.width()), min(height, rect.height()))
+        expected = inside(size)
+        return self._closestSize(size, (width, height), keep_aspect_ratio, lambda size: inside(size) >= expected)
+
+    @staticmethod
+    def _closestSize(size, target, keep_aspect_ratio, valid):
+        """
+        Changes a size as much as possible while it is valid.
+
+        :param size: valid (width, height)
+        :param target: requested (width, height)
+        :param keep_aspect_ratio: False to change the width and the height one after the other
+        :param valid: function that returns either a size is valid
+        :returns: (width, height)
+        """
+
+        for step in ([(1, 1)] if keep_aspect_ratio else [(1, 0), (0, 1)]):
+            change = [(end - start) * axis for start, end, axis in zip(size, target, step)]
             low, high = 0.0, 1.0
-            for _ in range(20):
-                middle = (low + high) / 2
-                if inside([start + (end - start) * middle for start, end in zip(size, target)]) >= expected:
-                    low = middle
-                else:
-                    high = middle
-            size = tuple(start + (end - start) * low for start, end in zip(size, target))
+            if valid([start + delta for start, delta in zip(size, change)]):
+                low = 1.0
+            else:
+                for _ in range(20):
+                    middle = (low + high) / 2
+                    if valid([start + delta * middle for start, delta in zip(size, change)]):
+                        low = middle
+                    else:
+                        high = middle
+            size = tuple(start + delta * low for start, delta in zip(size, change))
         return size
 
     def finishResize(self):

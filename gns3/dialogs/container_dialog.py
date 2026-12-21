@@ -87,6 +87,17 @@ class ContainerDialog(QtWidgets.QDialog, Ui_uiContainerDialog):
         self.uiWidthSpinBox.setMinimum(max(1, math.ceil(width)))
         self.uiHeightSpinBox.setMinimum(max(1, math.ceil(height)))
 
+    def setMaximumDimensions(self, width, height):
+        """
+        Sets the largest size that can be chosen.
+
+        :param width: maximum width
+        :param height: maximum height
+        """
+
+        self.uiWidthSpinBox.setMaximum(math.floor(width))
+        self.uiHeightSpinBox.setMaximum(math.floor(height))
+
     def _updateButtonColor(self, button, color):
         """
         Shows a color on its button.
