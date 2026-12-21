@@ -40,6 +40,7 @@ def createView(main_window):
     main_window.uiSnapToGridAction.isChecked.return_value = False
     main_window.uiShowGridAction.isChecked.return_value = False
     main_window.uiCreateContainerAction = QtGui.QAction()
+    main_window.uiUnpackContainerAction = QtGui.QAction()
     window = QtWidgets.QMainWindow()
     window.setCentralWidget(QtWidgets.QWidget(window))
     view = GraphicsView(window.centralWidget())

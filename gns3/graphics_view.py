@@ -1495,6 +1495,7 @@ class GraphicsView(QtWidgets.QGraphicsView):
         containers = [item for item in items if isinstance(item, ContainerItem)]
         if len(containers) == 1:
             enter_container_action = QtGui.QAction("Enter container", menu)
+            enter_container_action.setIcon(get_icon("container-enter.svg"))
             enter_container_action.triggered.connect(lambda: self._containers.enter(containers[0]))
             menu.addAction(enter_container_action)
 
@@ -1505,6 +1506,7 @@ class GraphicsView(QtWidgets.QGraphicsView):
 
         if containers:
             unpack_container_action = QtGui.QAction("Unpack container", menu)
+            unpack_container_action.setIcon(self._main_window.uiUnpackContainerAction.icon())
             unpack_container_action.triggered.connect(self._containers.unpack)
             menu.addAction(unpack_container_action)
 
