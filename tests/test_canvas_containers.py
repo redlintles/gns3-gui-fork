@@ -353,19 +353,20 @@ def test_resize_shows_all_the_content(view, shape, keep_aspect_ratio, edge):
     assert container.mapRectToScene(container.rect()) == before
 
 
-def test_resize_shows_the_name_of_a_node(view):
+def test_name_of_a_node_is_visible(view):
 
     node = addNode(view, 0, 0)
     node._node_label = LabelItem(node)
     node._node_label.setPlainText("A long name for a node")
     node._node_label.setPos(-40, -25)
     container = addContainer(view, [node])
+    label = node.label()
+    assert container.rect().contains(container.mapRectFromItem(label, label.boundingRect()))
     containers = view.containers()
     containers._setGeometry(container, QtCore.QRectF(-200, -150, 400, 300))
     container.setSelected(True)
     for point in (QtCore.QPointF(-200, -150), QtCore.QPointF(200, 150)):
         drag(view, view.mapFromScene(point), center(view, node))
-    label = node.label()
     assert container.rect().contains(container.mapRectFromItem(label, label.boundingRect()))
     assert container.rect().width() < 250 and container.rect().height() < 120
 

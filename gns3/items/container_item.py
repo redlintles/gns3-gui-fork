@@ -92,6 +92,22 @@ def itemReference(item):
     return None
 
 
+def visibleRect(item):
+    """
+    Returns the area that must be visible when an item is in a container.
+
+    :param item: NodeItem or DrawingItem instance
+    :returns: QRectF relative to the item, with the name of a node
+    """
+
+    if isinstance(item, ContainerItem):
+        return item.rect()  # without the resize handles
+    rect = item.boundingRect()
+    if isinstance(item, NodeItem) and item.label() and item.label().isVisible():
+        rect = rect | item.mapRectFromItem(item.label(), item.label().boundingRect())
+    return rect
+
+
 class ContainerItem(QtWidgets.QGraphicsRectItem, DrawingItem):
 
     """
@@ -430,13 +446,7 @@ class ContainerItem(QtWidgets.QGraphicsRectItem, DrawingItem):
 
         bounds = QtCore.QRectF()
         for item in self.members():
-            if isinstance(item, ContainerItem):
-                rect = item.rect()  # without the resize handles
-            else:
-                rect = item.boundingRect()
-            if isinstance(item, NodeItem) and item.label() and item.label().isVisible():
-                rect = rect | item.mapRectFromItem(item.label(), item.label().boundingRect())
-            bounds |= item.mapRectToParent(rect)
+            bounds |= item.mapRectToParent(visibleRect(item))
         return bounds
 
     def titleRect(self):

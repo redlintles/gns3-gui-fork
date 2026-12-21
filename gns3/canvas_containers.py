@@ -23,7 +23,7 @@ import math
 
 from .qt import QtCore, QtGui, QtWidgets, sip
 from .dialogs.container_dialog import ContainerDialog
-from .items.container_item import ContainerItem, itemReference
+from .items.container_item import ContainerItem, itemReference, visibleRect
 from .items.drawing_item import DrawingItem
 from .items.label_item import LabelItem
 from .items.node_item import NodeItem
@@ -468,7 +468,7 @@ class CanvasContainers:
 
         bounds = QtCore.QRectF()
         for item in items:
-            bounds |= item.sceneBoundingRect()
+            bounds |= item.mapRectToScene(visibleRect(item))
         margin = QtCore.QPointF(max(2, bounds.width() * 0.15), max(2, bounds.height() * 0.15))
         bounds = QtCore.QRectF(bounds.topLeft() - margin - QtCore.QPointF(0, ContainerItem.TITLE_HEIGHT), bounds.bottomRight() + margin)
         container = ContainerItem(name=name, project=self._view.topology().project(),
