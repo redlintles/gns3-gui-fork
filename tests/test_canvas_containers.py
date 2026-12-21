@@ -789,6 +789,33 @@ def test_summary_content(view, summary):
     assert [row(tree, name).isHidden() for name in ("Inner", "Outer", "Test")] == [True, True, False]
 
 
+@pytest.mark.parametrize("action", ["cancel", "duplicate"])
+def test_summary_without_the_removed_containers(view, summary, action):
+
+    tree, nodes, inner, outer = summary
+    # Topology.removeDrawing() emits containers_changed_signal
+    view._topology.removeDrawing.side_effect = lambda drawing: tree.refreshContainers()
+    nodes[5].setSelected(True)
+
+    def edit(dialog):
+        tree.refreshContainers()
+        assert row(tree, "PC6").parent() is row(tree, "Container")
+        return False
+
+    if action == "cancel":
+        with patch.object(ContainerDialog, "exec", edit):
+            view.containers().createFromSelection()
+        assert row(tree, "PC6").parent() is None
+    else:
+        # the server could not duplicate the nodes
+        for node in nodes[:2]:
+            node.node().duplicate.side_effect = lambda *args, callback: callback({}, error=True)
+        with patch.object(QtWidgets.QMessageBox, "critical"):
+            view.containers().duplicate([outer])
+    assert view._topology.removeDrawing.called
+    assert set(tree._container_items) == {inner, outer}
+
+
 def test_summary_selection(view, summary):
 
     tree, nodes, inner, outer = summary

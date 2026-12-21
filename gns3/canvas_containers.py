@@ -453,8 +453,9 @@ class CanvasContainers:
             for item in container.members():
                 setContainer(item, container.parentItem())
                 item.setSelected(True)
-            self._view.topology().removeDrawing(container)
+            # the topology summary shows what is on the scene when a drawing is removed
             self._view.scene().removeItem(container)
+            self._view.topology().removeDrawing(container)
 
     def add(self, name, items):
         """
@@ -587,8 +588,8 @@ class CanvasContainers:
                         copy.node().delete()
                         topology.removeNode(copy.node())
                     else:
-                        topology.removeDrawing(copy)
                         view.scene().removeItem(copy)
+                        topology.removeDrawing(copy)
                 QtWidgets.QMessageBox.critical(view, "Duplicate", "Could not duplicate all the nodes, nothing has been duplicated")
                 return
             for item, copy in copies.items():
