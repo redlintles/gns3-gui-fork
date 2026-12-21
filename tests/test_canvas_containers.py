@@ -318,6 +318,74 @@ def test_resize_edges(view):
     assert containers.resizeEdgeAt(corner(view, container)) is None
 
 
+@pytest.mark.parametrize("shape", ContainerItem.SHAPES)
+@pytest.mark.parametrize("keep_aspect_ratio", [False, True])
+@pytest.mark.parametrize("edge", ["l", "r", "t", "b", "tl", "tr", "bl", "br"])
+def test_resize_shows_all_the_content(view, shape, keep_aspect_ratio, edge):
+
+    node, other = addNode(view, 0, 0), addNode(view, 250, 180)
+    container = addContainer(view, [node, addContainer(view, [other], "Inner")])
+    container.setStyle(dict(container.style(), shape=shape))
+    container.fitMembers()
+    positions = [node.scenePos(), other.scenePos()]
+    containers = view.containers()
+    before = container.mapRectToScene(container.rect())
+    corner = {"l": before.topLeft(), "r": before.topRight(), "t": before.topLeft(), "b": before.bottomLeft(), "tl": before.topLeft(),
+              "tr": before.topRight(), "bl": before.bottomLeft(), "br": before.bottomRight()}[edge]
+    containers._resize = (container, edge, corner, before)
+    # past the opposite corner
+    containers.updateResize(view.mapFromScene(before.center() * 2 - corner), keep_aspect_ratio)
+    after = container.mapRectToScene(container.rect())
+    assert before.contains(after) and after != before
+    for item in container.members():
+        bounds = container.mapRectFromScene(item.mapRectToScene(item.rect()) if item is not node else item.sceneBoundingRect())
+        assert container.rect().contains(bounds)
+        assert container.shape().contains(bounds.center())
+    if shape == "rectangle" and not keep_aspect_ratio:
+        # there is no unused space on the side that was dragged
+        content = container.mapRectToScene(container.contentRect())
+        for side, frame, limit in (("l", after.left(), content.left()), ("r", after.right(), content.right()),
+                                   ("t", after.top(), content.top()), ("b", after.bottom(), content.bottom())):
+            assert side not in edge or abs(frame - limit) <= 1
+    assert [node.scenePos(), other.scenePos()] == positions
+    containers.cancelResize()
+    assert container.mapRectToScene(container.rect()) == before
+
+
+def test_resize_shows_the_name_of_a_node(view):
+
+    node = addNode(view, 0, 0)
+    node._node_label = LabelItem(node)
+    node._node_label.setPlainText("A long name for a node")
+    node._node_label.setPos(-40, -25)
+    container = addContainer(view, [node])
+    containers = view.containers()
+    containers._setGeometry(container, QtCore.QRectF(-200, -150, 400, 300))
+    container.setSelected(True)
+    for point in (QtCore.QPointF(-200, -150), QtCore.QPointF(200, 150)):
+        drag(view, view.mapFromScene(point), center(view, node))
+    label = node.label()
+    assert container.rect().contains(container.mapRectFromItem(label, label.boundingRect()))
+    assert container.rect().width() < 250 and container.rect().height() < 120
+
+
+def test_dialog_shows_all_the_content(view):
+
+    node = addNode(view, 200, 150)
+    container = addContainer(view, [addNode(view, 0, 0), node])
+
+    def edit(dialog):
+        dialog.uiWidthSpinBox.setValue(10)
+        dialog.uiHeightSpinBox.setValue(10)
+        return True
+
+    with patch.object(ContainerDialog, "exec", edit):
+        view.containers().edit(container)
+    bounds = container.mapRectFromScene(node.sceneBoundingRect())
+    assert container.rect().contains(bounds)
+    assert (container.rect().bottomRight() - bounds.bottomRight()).manhattanLength() < 2
+
+
 def test_resize_cursor(view):
 
     container = addContainer(view, [addDrawing(view, 0, 0), addDrawing(view, 200, 150)])

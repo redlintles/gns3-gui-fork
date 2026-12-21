@@ -513,10 +513,13 @@ class CanvasContainers:
             for item, position in positions.items():
                 if not sip.isdeleted(item) and item.parentItem() is container:
                     setPosWithoutSnapping(item, position)
-            if style["shape"] != original[3]["shape"]:
+            smaller = width < original[1] or height < original[2]
+            if style["shape"] != original[3]["shape"] or (smaller and style["shape"] != "rectangle"):
                 container.fitMembers()
 
         dialog = ContainerDialog(self._view, *original)
+        content = container.contentRect()
+        dialog.setMinimumDimensions(min(original[1], content.right()), min(original[2], content.bottom()))
         dialog.changed.connect(preview)
         dialog.show()
         accepted = bool(dialog.exec())
@@ -908,7 +911,8 @@ class CanvasContainers:
 
     def updateResize(self, position, keep_aspect_ratio=False):
         """
-        Resizes the container up to the mouse.
+        Resizes the container up to the mouse, or to the smallest size that
+        shows all its content.
 
         :param position: position in the view
         :param keep_aspect_ratio: boolean
@@ -927,11 +931,89 @@ class CanvasContainers:
             else:
                 scale = width / rect.width()
             width, height = rect.width() * scale, rect.height() * scale
+        width, height = self._limitSize(container, edge, rect, width, height, keep_aspect_ratio)
         width = max(container.MIN_SIZE, min(container.MAX_SIZE, round(width)))
         height = max(container.MIN_SIZE, min(container.MAX_SIZE, round(height)))
+        self._setGeometry(container, self._resizedRect(edge, rect, width, height))
+
+    @staticmethod
+    def _resizedRect(edge, rect, width, height):
+        """
+        Returns a rectangle with a new size, the sides opposite to the edge do
+        not move.
+
+        :param edge: edge or corner being dragged
+        :param rect: QRectF before the resize
+        :param width: new width
+        :param height: new height
+        :returns: QRectF
+        """
+
         left = rect.right() - width if "l" in edge else rect.left()
         top = rect.bottom() - height if "t" in edge else rect.top()
-        self._setGeometry(container, QtCore.QRectF(left, top, width, height))
+        return QtCore.QRectF(left, top, width, height)
+
+    def _limitSize(self, container, edge, rect, width, height, keep_aspect_ratio):
+        """
+        Limits the size of a container so it still shows all its content.
+
+        :param container: ContainerItem instance
+        :param edge: edge or corner being dragged
+        :param rect: QRectF of the container on the scene, before the resize
+        :param width: requested width
+        :param height: requested height
+        :param keep_aspect_ratio: boolean
+        :returns: (width, height)
+        """
+
+        content = container.mapRectToScene(container.contentRect())
+        if content.isEmpty():
+            return width, height
+        minimum_width = math.ceil(rect.right() - content.left() if "l" in edge else content.right() - rect.left())
+        minimum_height = math.ceil(rect.bottom() - content.top() if "t" in edge else content.bottom() - rect.top())
+        if keep_aspect_ratio:
+            scale = max(width / rect.width(), minimum_width / rect.width(), minimum_height / rect.height())
+            width, height = math.ceil(rect.width() * scale), math.ceil(rect.height() * scale)
+        else:
+            if "l" in edge or "r" in edge:
+                width = max(width, minimum_width)
+            if "t" in edge or "b" in edge:
+                height = max(height, minimum_height)
+        if container.style()["shape"] == "rectangle":
+            return width, height
+
+        # The corners of the frame are outside of the other shapes: what is
+        # inside of the shape must not end up there
+        shape = container.shape()
+        frame = container.rect()
+        points = []
+        for item in container.members():
+            bounds = item.sceneBoundingRect()
+            points.extend((bounds.topLeft(), bounds.topRight(), bounds.bottomLeft(), bounds.bottomRight(), bounds.center()))
+
+        def inside(size):
+            resized = self._resizedRect(edge, rect, round(size[0]), round(size[1]))
+            return {index for index, point in enumerate(points)
+                    if shape.contains(QtCore.QPointF((point.x() - resized.left()) * frame.width() / resized.width(),
+                                                     (point.y() - resized.top()) * frame.height() / resized.height()))}
+
+        # Making a container larger is always possible
+        size = (max(width, rect.width()), max(height, rect.height()))
+        expected = inside(size)
+        for target in ([(width, height)] if keep_aspect_ratio else [(width, size[1]), (None, height)]):
+            target = (size[0] if target[0] is None else target[0], target[1])
+            if inside(target) >= expected:
+                size = target
+                continue
+            low, high = 0.0, 1.0
+            for _ in range(20):
+                middle = (low + high) / 2
+                if inside([start + (end - start) * middle for start, end in zip(size, target)]) >= expected:
+                    low = middle
+                else:
+                    high = middle
+            size = tuple(start + (end - start) * low for start, end in zip(size, target))
+        return size
 
     def finishResize(self):
         """

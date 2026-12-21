@@ -19,6 +19,8 @@
 Dialog to edit a container.
 """
 
+import math
+
 from ..qt import QtCore, QtGui, QtWidgets
 from ..ui.container_dialog_ui import Ui_uiContainerDialog
 
@@ -73,6 +75,17 @@ class ContainerDialog(QtWidgets.QDialog, Ui_uiContainerDialog):
         self.uiBorderWidthSpinBox.valueChanged.connect(self._changedSlot)
         self.uiWidthSpinBox.valueChanged.connect(self._changedSlot)
         self.uiHeightSpinBox.valueChanged.connect(self._changedSlot)
+
+    def setMinimumDimensions(self, width, height):
+        """
+        Sets the smallest size that can be chosen.
+
+        :param width: minimum width
+        :param height: minimum height
+        """
+
+        self.uiWidthSpinBox.setMinimum(max(1, math.ceil(width)))
+        self.uiHeightSpinBox.setMinimum(max(1, math.ceil(height)))
 
     def _updateButtonColor(self, button, color):
         """

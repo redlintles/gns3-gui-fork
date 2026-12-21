@@ -421,6 +421,24 @@ class ContainerItem(QtWidgets.QGraphicsRectItem, DrawingItem):
                     low = middle
             setPosWithoutSnapping(item, item.scenePos() + move * high)
 
+    def contentRect(self):
+        """
+        Returns the area needed to show everything inside the container.
+
+        :returns: QRectF relative to the container, null if it is empty
+        """
+
+        bounds = QtCore.QRectF()
+        for item in self.members():
+            if isinstance(item, ContainerItem):
+                rect = item.rect()  # without the resize handles
+            else:
+                rect = item.boundingRect()
+            if isinstance(item, NodeItem) and item.label() and item.label().isVisible():
+                rect = rect | item.mapRectFromItem(item.label(), item.label().boundingRect())
+            bounds |= item.mapRectToParent(rect)
+        return bounds
+
     def titleRect(self):
         """
         Returns the area of the name.
